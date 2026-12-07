@@ -1,0 +1,282 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'rajvanshanisha09@gmail.com' ||
+        request.auth.token.email == 'anishakumari9922@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidOwnerField(data) {
+      return data.ownerUid is string &&
+        data.ownerUid.size() <= 128 &&
+        (
+          (!isSignedIn() && data.ownerUid == '') ||
+          (isSignedIn() && (data.ownerUid == request.auth.uid || data.ownerUid == ''))
+        );
+    }
+
+    function isValidEmail(val) {
+      return val is string &&
+        val.size() >= 5 &&
+        val.size() <= 120 &&
+        val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidIsoDate(val) {
+      return val is string &&
+        val.size() == 10 &&
+        val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+        'bookingRef',
+        'packageId',
+        'packageName',
+        'destination',
+        'duration',
+        'travellerName',
+        'travellerEmail',
+        'travellerPhone',
+        'departureDate',
+        'travellersCount',
+        'estimatedTotal',
+        'status',
+        'ownerUid',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'bookingRef',
+        'packageId',
+        'packageName',
+        'destination',
+        'duration',
+        'travellerName',
+        'travellerEmail',
+        'travellerPhone',
+        'departureDate',
+        'travellersCount',
+        'estimatedTotal',
+        'status',
+        'ownerUid',
+        'createdAt'
+      ]) &&
+      data.bookingRef is string && data.bookingRef.size() >= 5 && data.bookingRef.size() <= 20 && data.bookingRef.matches('^TE-[0-9]{6}$') &&
+      data.packageId is string && data.packageId.size() >= 1 && data.packageId.size() <= 40 &&
+      data.packageName is string && data.packageName.size() >= 1 && data.packageName.size() <= 80 &&
+      data.destination is string && data.destination.size() >= 1 && data.destination.size() <= 100 &&
+      data.duration is string && data.duration.size() >= 1 && data.duration.size() <= 40 &&
+      data.travellerName is string && data.travellerName.size() >= 1 && data.travellerName.size() <= 100 &&
+      isValidEmail(data.travellerEmail) &&
+      data.travellerPhone is string && data.travellerPhone.size() >= 10 && data.travellerPhone.size() <= 25 &&
+      isValidIsoDate(data.departureDate) &&
+      data.travellersCount is number && data.travellersCount >= 1 && data.travellersCount <= 30 &&
+      data.estimatedTotal is number && data.estimatedTotal >= 1 && data.estimatedTotal <= 5000000 &&
+      data.status is string && data.status in ['pending', 'confirmed', 'cancelled'] &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidTravelPlan(data) {
+      return data.keys().hasAll([
+        'planRef',
+        'startingLocation',
+        'destination',
+        'departureDate',
+        'returnDate',
+        'days',
+        'nights',
+        'travellers',
+        'budgetTier',
+        'travelType',
+        'estimatedTotal',
+        'status',
+        'ownerUid',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'planRef',
+        'startingLocation',
+        'destination',
+        'departureDate',
+        'returnDate',
+        'days',
+        'nights',
+        'travellers',
+        'budgetTier',
+        'travelType',
+        'estimatedTotal',
+        'status',
+        'ownerUid',
+        'createdAt'
+      ]) &&
+      data.planRef is string && data.planRef.size() >= 5 && data.planRef.size() <= 20 && data.planRef.matches('^TP-[0-9]{6}$') &&
+      data.startingLocation is string && data.startingLocation.size() >= 1 && data.startingLocation.size() <= 100 &&
+      data.destination is string && data.destination.size() >= 1 && data.destination.size() <= 100 &&
+      isValidIsoDate(data.departureDate) &&
+      isValidIsoDate(data.returnDate) &&
+      data.days is number && data.days >= 1 && data.days <= 30 &&
+      data.nights is number && data.nights >= 0 && data.nights <= 29 &&
+      data.travellers is number && data.travellers >= 1 && data.travellers <= 30 &&
+      data.budgetTier is string && data.budgetTier.size() >= 1 && data.budgetTier.size() <= 80 &&
+      data.travelType is string && data.travelType.size() >= 1 && data.travelType.size() <= 60 &&
+      data.estimatedTotal is number && data.estimatedTotal >= 1 && data.estimatedTotal <= 10000000 &&
+      data.status is string && data.status in ['saved', 'requested', 'reviewed'] &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll([
+        'inquiryRef',
+        'name',
+        'email',
+        'phone',
+        'message',
+        'status',
+        'ownerUid',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'inquiryRef',
+        'name',
+        'email',
+        'phone',
+        'message',
+        'status',
+        'ownerUid',
+        'createdAt'
+      ]) &&
+      data.inquiryRef is string && data.inquiryRef.size() >= 5 && data.inquiryRef.size() <= 20 && data.inquiryRef.matches('^INQ-[0-9]{5}$') &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+      isValidEmail(data.email) &&
+      data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 25 &&
+      data.message is string && data.message.size() >= 1 && data.message.size() <= 2000 &&
+      data.status is string && data.status in ['new', 'replied', 'closed'] &&
+      data.createdAt is timestamp;
+    }
+
+    // Bookings collection
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && (
+        isAdmin() ||
+        (isVerified() && existing().ownerUid != '' && existing().ownerUid == request.auth.uid)
+      );
+
+      allow list: if isAdmin() || (
+        isVerified() && resource.data.ownerUid == request.auth.uid
+      );
+
+      allow create: if isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        isValidOwnerField(incoming()) &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(bookingId) &&
+        isAdmin() &&
+        isValidBooking(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // Custom Travel Plans collection
+    match /travelPlans/{planId} {
+      allow get: if isValidId(planId) && (
+        isAdmin() ||
+        (isVerified() && existing().ownerUid != '' && existing().ownerUid == request.auth.uid)
+      );
+
+      allow list: if isAdmin() || (
+        isVerified() && resource.data.ownerUid == request.auth.uid
+      );
+
+      allow create: if isValidId(planId) &&
+        isValidTravelPlan(incoming()) &&
+        isValidOwnerField(incoming()) &&
+        incoming().status in ['saved', 'requested'] &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(planId) &&
+        isValidTravelPlan(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status'])) ||
+          (
+            isVerified() &&
+            existing().ownerUid != '' &&
+            existing().ownerUid == request.auth.uid &&
+            existing().status == 'saved' &&
+            incoming().status == 'requested' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          )
+        );
+
+      allow delete: if isValidId(planId) && isAdmin();
+    }
+
+    // Contact Inquiries collection
+    match /inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && (
+        isAdmin() ||
+        (isVerified() && existing().ownerUid != '' && existing().ownerUid == request.auth.uid)
+      );
+
+      allow list: if isAdmin() || (
+        isVerified() && resource.data.ownerUid == request.auth.uid
+      );
+
+      allow create: if isValidId(inquiryId) &&
+        isValidInquiry(incoming()) &&
+        isValidOwnerField(incoming()) &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(inquiryId) &&
+        isAdmin() &&
+        isValidInquiry(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    // Admin directory (strictly read-only to client SDK; prevents self-escalation)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isVerified() && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

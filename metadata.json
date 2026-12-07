@@ -1,0 +1,8 @@
+{
+  "name": "Travel Explorer",
+  "description": "A modern travel management website to discover destinations across India, browse curated tour packages, explore travel photography, and build personalized trip itineraries.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
